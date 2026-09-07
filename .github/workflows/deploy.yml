@@ -106,7 +106,6 @@ jobs:
             playwright-report/
           retention-days: 7
   build-zip:
-    if: ${{ ! startsWith(github.ref, 'refs/tags/v') && ! github.event.pull_request.head.repo.fork }}
     name: build zip
     runs-on: ubuntu-latest
     steps:
