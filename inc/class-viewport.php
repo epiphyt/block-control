@@ -213,7 +213,6 @@ final class Viewport {
 		}
 		
 		$class_names = [];
-		$css_rules = [];
 		
 		foreach ( $entries as $entry ) {
 			if ( ! \is_string( $entry ) ) {
@@ -228,23 +227,13 @@ final class Viewport {
 			}
 			
 			$class_names[ $class_name ] = $class_name;
-			$css_rules[ $class_name ] = [
-				'declarations' => [
-					'display' => 'none !important',
-				],
-				'rules_group' => $media_query,
-				'selector' => '.' . $class_name,
-			];
+			
+			self::enqueue_style( $class_name, $media_query );
 		}
 		
 		if ( empty( $class_names ) ) {
 			return $block_content;
 		}
-		
-		\wp_style_engine_get_stylesheet_from_css_rules( \array_values( $css_rules ), [
-			'context' => 'block-supports',
-			'prettify' => false,
-		] );
 		
 		$processor = new WP_HTML_Tag_Processor( $block_content );
 		
@@ -297,6 +286,27 @@ final class Viewport {
 			\delete_option( self::OPTION_NAME );
 			\restore_current_blog();
 		}
+	}
+	
+	/**
+	 * Enqueue the style that hides elements at a media query.
+	 * 
+	 * The style engine cannot be used, since it removes the display property
+	 * before WordPress 7.0.
+	 * 
+	 * @since	2.0.2
+	 * 
+	 * @param	string	$class_name The class name of the elements to hide
+	 * @param	string	$media_query The media query to hide the elements at
+	 */
+	private static function enqueue_style( string $class_name, string $media_query ): void {
+		// each class has its own handle, as rules added to a handle that has
+		// already been printed would be lost
+		if ( \wp_register_style( $class_name, false, [], \EPI_BLOCK_CONTROL_VERSION ) ) {
+			\wp_add_inline_style( $class_name, $media_query . '{.' . $class_name . '{display:none !important;}}' );
+		}
+		
+		\wp_enqueue_style( $class_name );
 	}
 	
 	/**
