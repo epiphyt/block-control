@@ -66,27 +66,27 @@ final class Block_Control {
 	}
 	
 	/**
-	 * Add the screen reader text class to a class attribute.
+	 * Add the screen reader text class to all elements with the class of the
+	 * inline formatting.
 	 * 
 	 * @since	1.6.1
+	 * @since	2.0.2 Expects the block content instead of regular expression matches
 	 * 
-	 * @param	string[]	$matches The matches of the class attribute
-	 * @return	string The updated class attribute
+	 * @param	string	$block_content The block content
+	 * @return	string The updated block content
 	 */
-	public static function add_screen_reader_class( array $matches ): string {
-		$classes = \preg_split( '/\s+/', \trim( $matches[2] ) );
-		
-		// leave the class attribute untouched if it cannot be split
-		if ( $classes === false ) {
-			return $matches[0];
+	public static function add_screen_reader_class( string $block_content ): string {
+		if ( ! \str_contains( $block_content, 'block-control__screen-reader-text' ) ) {
+			return $block_content;
 		}
 		
-		// nested blocks are filtered again as part of their parent content
-		if ( ! \in_array( 'screen-reader-text', $classes, true ) ) {
-			$classes[] = 'screen-reader-text';
+		$processor = new \WP_HTML_Tag_Processor( $block_content );
+		
+		while ( $processor->next_tag( [ 'class_name' => 'block-control__screen-reader-text' ] ) ) {
+			$processor->add_class( 'screen-reader-text' );
 		}
 		
-		return 'class=' . $matches[1] . \implode( ' ', $classes ) . $matches[1];
+		return $processor->get_updated_html();
 	}
 	
 	/**
@@ -639,14 +639,7 @@ final class Block_Control {
 		// set default visibility
 		$is_hidden = false;
 		$hide_by_date = false;
-		
-		if ( \str_contains( $block_content, 'block-control__screen-reader-text' ) ) {
-			$block_content = (string) \preg_replace_callback(
-				'/class=(["\'])([^"\']*\bblock-control__screen-reader-text\b[^"\']*)\1/',
-				[ self::class, 'add_screen_reader_class' ],
-				$block_content
-			);
-		}
+		$block_content = self::add_screen_reader_class( $block_content );
 		
 		// if there are no attributes, the block should be displayed
 		if ( empty( $attributes ) ) {

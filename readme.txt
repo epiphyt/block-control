@@ -89,6 +89,9 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 
 == Changelog ==
 
+= 2.0.2 =
+* Security: Fixed a stored cross-site scripting (XSS) vulnerability while adding the screen reader text class
+
 = 2.0.1 =
 * Fixed: A missing dependency during release
 
