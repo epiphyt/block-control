@@ -14,6 +14,27 @@ import { store as viewportStore } from './store';
 const MAX_CONDITION_LENGTH = 200;
 
 /**
+ * Encode the comparison operators of a media condition.
+ *
+ * WordPress filters the block attributes of users without the permission to use
+ * unfiltered HTML, which would treat a comparison operator as part of a tag.
+ *
+ * @param	{string}	condition The media condition to encode
+ * @return	{string} The encoded media condition
+ */
+const encodeCondition = ( condition ) =>
+	condition.replace( /</g, '&lt;' ).replace( />/g, '&gt;' );
+
+/**
+ * Decode the comparison operators of a media condition.
+ *
+ * @param	{string}	condition The media condition to decode
+ * @return	{string} The decoded media condition
+ */
+const decodeCondition = ( condition ) =>
+	condition.replace( /&lt;/g, '<' ).replace( /&gt;/g, '>' );
+
+/**
  * Normalize a media condition.
  *
  * @param	{string}	condition The media condition to normalize
@@ -51,6 +72,12 @@ export const isValidCondition = ( condition ) => {
 		( condition.match( /\(/g ) || [] ).length !==
 		( condition.match( /\)/g ) || [] ).length
 	) {
+		return false;
+	}
+
+	// the condition is printed within a style element, which a closing tag
+	// would end
+	if ( condition.includes( '</' ) ) {
 		return false;
 	}
 
@@ -172,7 +199,12 @@ const ViewportControl = ( { onChange, value } ) => {
 		[ custom, pending ]
 	);
 	const entries = useMemo(
-		() => ( Array.isArray( value ) ? value : [] ),
+		() =>
+			Array.isArray( value )
+				? value
+						.filter( ( entry ) => typeof entry === 'string' )
+						.map( decodeCondition )
+				: [],
 		[ value ]
 	);
 	const lastId = useRef( 0 );
@@ -202,7 +234,12 @@ const ViewportControl = ( { onChange, value } ) => {
 
 	const update = ( newRows ) => {
 		setRows( newRows );
-		onChange( newRows.map( ( row ) => row.value ).filter( Boolean ) );
+		onChange(
+			newRows
+				.map( ( row ) => row.value )
+				.filter( Boolean )
+				.map( encodeCondition )
+		);
 	};
 	const setRow = ( id, changes ) =>
 		update(

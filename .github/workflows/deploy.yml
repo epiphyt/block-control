@@ -21,7 +21,7 @@ jobs:
       - name: Install Composer dependencies
         uses: php-actions/composer@v6
         with:
-          php_version: 8.0
+          php_version: '8.0'
           version: 2.2
       - name: Run PHP Code Sniffer
         run: vendor/bin/phpcs -s --standard=.phpcs.xml .
@@ -34,12 +34,12 @@ jobs:
     - name: Install Composer dependencies
       uses: php-actions/composer@v6
       with:
-        php_version: 8.0
+        php_version: '8.0'
         version: 2.2
     - name: Run PHPStan
       uses: php-actions/phpstan@v3
       with:
-        php_version: 8.0
+        php_version: '8.0'
   phpunit:
     runs-on: ubuntu-latest
     steps:
@@ -49,13 +49,13 @@ jobs:
     - name: Install Composer dependencies
       uses: php-actions/composer@v6
       with:
-        php_version: 8.0
+        php_version: '8.0'
         version: 2.2
     - name: Run PHPUnit
       uses: php-actions/phpunit@v4
       with:
         configuration: phpunit.xml
-        php_version: 8.0
+        php_version: '8.0'
   e2e:
     name: e2e (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
@@ -71,7 +71,7 @@ jobs:
         uses: php-actions/composer@v6
         with:
           dev: no
-          php_version: 8.0
+          php_version: '8.0'
           version: 2.2
       - uses: actions/setup-node@v6
         with:
@@ -116,7 +116,7 @@ jobs:
         uses: php-actions/composer@v6
         with:
           dev: no
-          php_version: 8.0
+          php_version: '8.0'
           version: 2.2
       - uses: bahmutov/npm-install@v1
       - name: npm build
@@ -133,6 +133,7 @@ jobs:
       # Create artifacts
       - uses: actions/upload-artifact@v7
         with:
+          # The file is already a ZIP, so upload it as is (the file name is used as artifact name)
           archive: false
           path: ${{ github.event.repository.name }}.zip
   deploy-production:
@@ -150,7 +151,7 @@ jobs:
         uses: php-actions/composer@v6
         with:
           dev: no
-          php_version: 8.0
+          php_version: '8.0'
           version: 2.2
       # Run npm build
       - uses: bahmutov/npm-install@v1
@@ -164,12 +165,6 @@ jobs:
         env:
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
-      # Create artifacts
-      - uses: actions/upload-artifact@v7
-        with:
-          # The file is already a ZIP, so upload it as is (the file name is used as artifact name)
-          archive: false
-          path: ${{ github.event.repository.name }}.zip
       # Create release
       - name: Create Release
         id: create_release

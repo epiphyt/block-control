@@ -51,6 +51,7 @@ final class ViewportTest extends Test_Case {
 			'max-width' => [ '(max-width: 600px)' ],
 			'min-width' => [ '(min-width: 1200px)' ],
 			'range' => [ '(width <= 480px)' ],
+			'range without spaces' => [ '(400px<width<=700px)' ],
 			'range between' => [ '(480px < width <= 782px)' ],
 			'media type' => [ 'screen and (max-width: 500px)' ],
 			'ratio' => [ '(max-aspect-ratio: 16/9)' ],
@@ -72,6 +73,7 @@ final class ViewportTest extends Test_Case {
 			'declaration end' => [ '(max-width: 600px);' ],
 			'nested at-rule' => [ '(max-width: 600px) { } @media all' ],
 			'comment' => [ '(max-width: 600px) /* comment */' ],
+			'closing style tag' => [ '(</style><script>alert(1)</script>)' ],
 			'quotes' => [ '(max-width: "600px")' ],
 			'backslash' => [ '(max-width: 600px) \\' ],
 			'too long' => [ '(max-width: ' . \str_repeat( '6', 200 ) . 'px)' ],
@@ -219,6 +221,18 @@ final class ViewportTest extends Test_Case {
 		$this->mock_global_settings( null );
 
 		$this->assertSame( '@media (min-width: 1200px)', Viewport::get_media_query( '  (min-width:   1200px) ' ) );
+	}
+
+	/**
+	 * get_media_query() should support comparison operators encoded by WordPress.
+	 */
+	public function test_get_media_query_of_encoded_condition(): void {
+		$this->mock_global_settings( null );
+
+		$this->assertSame( '@media (400px < width <= 700px)', Viewport::get_media_query( '(400px &lt; width &lt;= 700px)' ) );
+		$this->assertSame( '@media (width >= 700px)', Viewport::get_media_query( '(width &gt;= 700px)' ) );
+		// decoding must not bypass the validation
+		$this->assertSame( '', Viewport::get_media_query( '(&lt;/style&gt;)' ) );
 	}
 
 	/**

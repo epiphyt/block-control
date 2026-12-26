@@ -4,9 +4,19 @@
  * Media queries typed in the editor are stored site-wide on save, which makes
  * them available to every other block afterwards.
  */
-const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
+const {
+	Admin,
+	Editor,
+	PageUtils,
+	test,
+	expect,
+} = require( '@wordpress/e2e-test-utils-playwright' );
 
-const { openVisibilityPanel } = require( '../utils' );
+const {
+	anonymousContext,
+	loginAs,
+	openVisibilityPanel,
+} = require( '../utils' );
 
 const CONDITION = '(min-width: 1234px)';
 
@@ -160,5 +170,102 @@ test.describe( 'Viewport control', () => {
 				.getByRole( 'combobox', { name: 'Media query 1' } )
 				.getByRole( 'option', { name: CONDITION } )
 		).toBeAttached();
+	} );
+
+	test( 'comparison operators work without the permission to use unfiltered HTML', async ( {
+		browser,
+		requestUtils,
+	} ) => {
+		const condition = '(width < 400px) or (width > 900px)';
+
+		const user = await requestUtils.createUser( {
+			username: 'block-control-author',
+			email: 'author@block-control.test',
+			password: 'block-control-author-pw',
+			roles: [ 'author' ],
+		} );
+
+		// the welcome guide of a new user would cover the editor
+		await requestUtils.rest( {
+			data: {
+				meta: {
+					persisted_preferences: {
+						_modified: new Date().toISOString(),
+						'core/edit-post': { welcomeGuide: false },
+					},
+				},
+			},
+			method: 'POST',
+			path: `/wp/v2/users/${ user.id }`,
+		} );
+
+		const { context, page } = await loginAs(
+			browser,
+			'block-control-author',
+			'block-control-author-pw'
+		);
+		const editor = new Editor( { page } );
+		const pageUtils = new PageUtils( {
+			browserName: 'chromium',
+			page,
+		} );
+		const admin = new Admin( { editor, page, pageUtils } );
+
+		await admin.createNewPost( { title: 'Comparison operators' } );
+		await editor.insertBlock( {
+			name: 'core/paragraph',
+			attributes: { content: 'Comparison probe' },
+		} );
+
+		const control = getViewportControl(
+			await openVisibilityPanel( page, editor )
+		);
+
+		await control
+			.getByRole( 'button', { name: 'Add media query' } )
+			.click();
+		await control
+			.getByRole( 'button', { name: 'Use a custom media query' } )
+			.click();
+
+		const input = control.getByRole( 'textbox', {
+			name: 'Media query 1',
+		} );
+
+		await input.fill( condition );
+		await input.press( 'Enter' );
+
+		const postId = await editor.publishPost();
+
+		// the condition is still readable after saving
+		await page.reload();
+		await editor.selectBlocks(
+			editor.canvas.locator( '[data-type="core/paragraph"]' )
+		);
+
+		const savedControl = getViewportControl(
+			await openVisibilityPanel( page, editor )
+		);
+
+		await expect( savedControl.getByLabel( 'Media query 1' ) ).toHaveValue(
+			condition
+		);
+
+		const { context: visitorContext, page: visitor } =
+			await anonymousContext( browser );
+
+		await visitor.goto( `/?p=${ postId }` );
+
+		const paragraph = visitor.getByText( 'Comparison probe' );
+
+		await visitor.setViewportSize( { width: 1280, height: 800 } );
+		await expect( paragraph ).toBeHidden();
+
+		await visitor.setViewportSize( { width: 600, height: 800 } );
+		await expect( paragraph ).toBeVisible();
+
+		await visitorContext.close();
+		await context.close();
+		await requestUtils.deleteAllUsers();
 	} );
 } );

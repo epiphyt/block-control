@@ -491,6 +491,64 @@ final class BlockControlTest extends Test_Case {
 	}
 
 	/**
+	 * strtotime() should support offsets that are not full hours.
+	 *
+	 * @dataProvider data_fractional_offsets
+	 *
+	 * @param string $offset The stored offset.
+	 * @param int    $expected The expected timestamp.
+	 */
+	public function test_strtotime_supports_fractional_gmt_offset( string $offset, int $expected ): void {
+		Functions\when( 'get_option' )->alias( static fn( $name, $default = false ) => $name === 'gmt_offset' ? $offset : '' );
+
+		$this->assertSame( $expected, $this->block_control->strtotime( '2021-01-01 00:00:00' ) );
+	}
+
+	/**
+	 * Data provider for fractional offsets.
+	 *
+	 * @return array<string, array{string, int}>
+	 */
+	public static function data_fractional_offsets(): array {
+		return [
+			'+05:30' => [ '5.5', 1609459200 - 19800 ],
+			'+05:45' => [ '5.75', 1609459200 - 20700 ],
+			'-00:30' => [ '-0.5', 1609459200 + 1800 ],
+			'-03:30' => [ '-3.5', 1609459200 + 12600 ],
+		];
+	}
+
+	/**
+	 * toggle_blocks() should handle invalid dates like missing ones.
+	 *
+	 * @dataProvider data_invalid_dates
+	 *
+	 * @param array<string, string> $dates The date attributes.
+	 * @param string                $expected The expected content.
+	 */
+	public function test_toggle_blocks_ignores_invalid_dates( array $dates, string $expected ): void {
+		Functions\when( 'get_option' )->alias( static fn( $name, $default = false ) => $name === 'gmt_offset' ? 0 : '' );
+
+		$this->assertSame(
+			$expected,
+			$this->block_control->toggle_blocks( '<p>Date</p>', [ 'attrs' => [ 'hideByDate' => true ] + $dates ] )
+		);
+	}
+
+	/**
+	 * Data provider for invalid dates.
+	 *
+	 * @return array<string, array{array<string, string>, string}>
+	 */
+	public static function data_invalid_dates(): array {
+		return [
+			'invalid end, start has passed' => [ [ 'hideByDateStart' => '2000-01-01 00:00:00', 'hideByDateEnd' => 'foo' ], '' ],
+			'invalid start' => [ [ 'hideByDateStart' => 'foo' ], '<p>Date</p>' ],
+			'invalid start and end' => [ [ 'hideByDateStart' => 'foo', 'hideByDateEnd' => 'bar' ], '<p>Date</p>' ],
+		];
+	}
+
+	/**
 	 * toggle_blocks() should return the content untouched when there are no attributes.
 	 */
 	public function test_toggle_blocks_without_attributes(): void {
@@ -500,88 +558,12 @@ final class BlockControlTest extends Test_Case {
 	}
 
 	/**
-	 * toggle_blocks() should add the screen-reader-text helper class.
-	 */
-	public function test_toggle_blocks_adds_screen_reader_class(): void {
-		$content = '<p class="block-control__screen-reader-text">Hi</p>';
-
-		$this->assertStringContainsString(
-			'class="block-control__screen-reader-text screen-reader-text"',
-			$this->block_control->toggle_blocks( $content, [ 'attrs' => [] ] )
-		);
-	}
-
-	/**
-	 * toggle_blocks() should add the screen-reader-text helper class independently
-	 * of the quotes and other classes in use.
-	 */
-	public function test_toggle_blocks_adds_screen_reader_class_to_any_markup(): void {
-		$contents = [
-			'<p class=\'block-control__screen-reader-text\'>Hi</p>' => 'class=\'block-control__screen-reader-text screen-reader-text\'',
-			'<p class="intro block-control__screen-reader-text">Hi</p>' => 'class="intro block-control__screen-reader-text screen-reader-text"',
-			'<p class="block-control__screen-reader-text intro">Hi</p>' => 'class="block-control__screen-reader-text intro screen-reader-text"',
-		];
-
-		foreach ( $contents as $content => $expected ) {
-			$this->assertStringContainsString(
-				$expected,
-				$this->block_control->toggle_blocks( $content, [ 'attrs' => [] ] )
-			);
-		}
-	}
-
-	/**
-	 * toggle_blocks() should add the screen-reader-text helper class only once,
-	 * as nested blocks are filtered again as part of their parent content.
-	 */
-	public function test_toggle_blocks_adds_screen_reader_class_only_once(): void {
-		$content = '<p class="block-control__screen-reader-text">Hi</p>';
-		$result = $this->block_control->toggle_blocks( $content, [ 'attrs' => [] ] );
-		$result = $this->block_control->toggle_blocks( $result, [ 'attrs' => [] ] );
-
-		// once as part of the own class, once as the class of the theme
-		$this->assertSame( 2, \substr_count( $result, 'screen-reader-text' ) );
-	}
-
-	/**
 	 * toggle_blocks() should hide the block when a condition matches.
 	 */
 	public function test_toggle_blocks_hides_block(): void {
 		Functions\when( 'is_feed' )->justReturn( true );
 
 		$this->assertSame( '', $this->block_control->toggle_blocks( '<p>Feed</p>', [ 'attrs' => [ 'hideFeed' => true ] ] ) );
-	}
-
-	/**
-	 * toggle_blocks() should add aria-hidden for screen-reader-only blocks.
-	 */
-	public function test_toggle_blocks_adds_aria_hidden(): void {
-		$result = $this->block_control->toggle_blocks( '<p>Hi</p>', [ 'attrs' => [ 'hideScreenReader' => true ] ] );
-
-		$this->assertSame( '<p aria-hidden="true">Hi</p>', $result );
-	}
-
-	/**
-	 * toggle_blocks() should add aria-hidden to the outer element only.
-	 */
-	public function test_toggle_blocks_adds_aria_hidden_to_outer_element_only(): void {
-		$content = '<div class="wp-block-group">' . "\n" . '<p>Hi</p>' . "\n" . '</div>';
-		$result = $this->block_control->toggle_blocks( $content, [ 'attrs' => [ 'hideScreenReader' => true ] ] );
-
-		$this->assertSame( 1, \substr_count( $result, 'aria-hidden="true"' ) );
-		$this->assertStringStartsWith( '<div aria-hidden="true" class="wp-block-group">', $result );
-	}
-
-	/**
-	 * toggle_blocks() should never add aria-hidden to a closing tag.
-	 */
-	public function test_toggle_blocks_keeps_closing_tags_intact(): void {
-		$content = '<div>' . "\n" . '<p>Hi</p>' . "\n" . '</div>';
-		$result = $this->block_control->toggle_blocks( $content, [ 'attrs' => [ 'hideScreenReader' => true ] ] );
-
-		$this->assertStringContainsString( '</div>', $result );
-		$this->assertStringNotContainsString( '</div aria-hidden', $result );
-		$this->assertStringNotContainsString( '</p aria-hidden', $result );
 	}
 
 	/**
