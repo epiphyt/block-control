@@ -496,6 +496,23 @@ final class Block_Control {
 	}
 	
 	/**
+	 * Check whether a string can be parsed as a date.
+	 * 
+	 * @param	string	$date The string to check
+	 * @return	bool Whether the string can be parsed as a date
+	 */
+	private function is_valid_date( string $date ): bool {
+		try {
+			$this->strtotime( $date );
+		}
+		catch ( \Throwable ) {
+			return false;
+		}
+		
+		return true;
+	}
+	
+	/**
 	 * Register block attributes.
 	 * 
 	 * @since	1.1.7
@@ -603,20 +620,19 @@ final class Block_Control {
 			// if site timezone option string exists, use it
 			$timezone = $tz_string;
 		}
-		else if ( (int) $tz_offset === 0 ) {
+		else if ( (float) $tz_offset === 0.0 ) {
 			// get UTC offset, if it isn’t set then return UTC
 			$timezone = 'UTC';
 		}
 		else {
-			$timezone = $tz_offset;
-			
-			if (
-				\substr( $tz_offset, 0, 1 ) !== '-'
-				&& \substr( $tz_offset, 0, 1 ) !== '+'
-				&& \substr( $tz_offset, 0, 1 ) !== 'U'
-			) {
-				$timezone = '+' . $tz_offset;
-			}
+			// the offset is stored in hours, e.g. 5.5 for +05:30
+			$offset_minutes = (int) \round( (float) $tz_offset * 60 );
+			$timezone = \sprintf(
+				'%s%02d:%02d',
+				$offset_minutes < 0 ? '-' : '+',
+				\intdiv( \abs( $offset_minutes ), 60 ),
+				\abs( $offset_minutes ) % 60
+			);
 		}
 		
 		$datetime = new \DateTimeImmutable( $str, new \DateTimeZone( $timezone ) );
@@ -644,6 +660,17 @@ final class Block_Control {
 		// if there are no attributes, the block should be displayed
 		if ( empty( $attributes ) ) {
 			return $block_content;
+		}
+		
+		// an invalid date must not break the page, so handle it like a missing one
+		foreach ( [ 'hideByDateEnd', 'hideByDateStart' ] as $date_attribute ) {
+			if (
+				isset( $attributes[ $date_attribute ] )
+				&& \is_string( $attributes[ $date_attribute ] )
+				&& ! $this->is_valid_date( $attributes[ $date_attribute ] )
+			) {
+				unset( $attributes[ $date_attribute ] );
+			}
 		}
 		
 		// iterate through all block attributes

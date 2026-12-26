@@ -491,6 +491,64 @@ final class BlockControlTest extends Test_Case {
 	}
 
 	/**
+	 * strtotime() should support offsets that are not full hours.
+	 *
+	 * @dataProvider data_fractional_offsets
+	 *
+	 * @param string $offset The stored offset.
+	 * @param int    $expected The expected timestamp.
+	 */
+	public function test_strtotime_supports_fractional_gmt_offset( string $offset, int $expected ): void {
+		Functions\when( 'get_option' )->alias( static fn( $name, $default = false ) => $name === 'gmt_offset' ? $offset : '' );
+
+		$this->assertSame( $expected, $this->block_control->strtotime( '2021-01-01 00:00:00' ) );
+	}
+
+	/**
+	 * Data provider for fractional offsets.
+	 *
+	 * @return array<string, array{string, int}>
+	 */
+	public static function data_fractional_offsets(): array {
+		return [
+			'+05:30' => [ '5.5', 1609459200 - 19800 ],
+			'+05:45' => [ '5.75', 1609459200 - 20700 ],
+			'-00:30' => [ '-0.5', 1609459200 + 1800 ],
+			'-03:30' => [ '-3.5', 1609459200 + 12600 ],
+		];
+	}
+
+	/**
+	 * toggle_blocks() should handle invalid dates like missing ones.
+	 *
+	 * @dataProvider data_invalid_dates
+	 *
+	 * @param array<string, string> $dates The date attributes.
+	 * @param string                $expected The expected content.
+	 */
+	public function test_toggle_blocks_ignores_invalid_dates( array $dates, string $expected ): void {
+		Functions\when( 'get_option' )->alias( static fn( $name, $default = false ) => $name === 'gmt_offset' ? 0 : '' );
+
+		$this->assertSame(
+			$expected,
+			$this->block_control->toggle_blocks( '<p>Date</p>', [ 'attrs' => [ 'hideByDate' => true ] + $dates ] )
+		);
+	}
+
+	/**
+	 * Data provider for invalid dates.
+	 *
+	 * @return array<string, array{array<string, string>, string}>
+	 */
+	public static function data_invalid_dates(): array {
+		return [
+			'invalid end, start has passed' => [ [ 'hideByDateStart' => '2000-01-01 00:00:00', 'hideByDateEnd' => 'foo' ], '' ],
+			'invalid start' => [ [ 'hideByDateStart' => 'foo' ], '<p>Date</p>' ],
+			'invalid start and end' => [ [ 'hideByDateStart' => 'foo', 'hideByDateEnd' => 'bar' ], '<p>Date</p>' ],
+		];
+	}
+
+	/**
 	 * toggle_blocks() should return the content untouched when there are no attributes.
 	 */
 	public function test_toggle_blocks_without_attributes(): void {
