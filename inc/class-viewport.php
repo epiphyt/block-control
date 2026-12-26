@@ -397,6 +397,9 @@ final class Viewport {
 			return '';
 		}
 		
+		// block attributes contain encoded comparison operators, see
+		// encodeCondition() in viewport-control.js
+		$condition = \str_replace( [ '&lt;', '&gt;' ], [ '<', '>' ], $condition );
 		$condition = (string) \preg_replace( '/\s+/', ' ', \trim( $condition ) );
 		
 		// allow pasting a complete media query

@@ -224,6 +224,18 @@ final class ViewportTest extends Test_Case {
 	}
 
 	/**
+	 * get_media_query() should support comparison operators encoded by WordPress.
+	 */
+	public function test_get_media_query_of_encoded_condition(): void {
+		$this->mock_global_settings( null );
+
+		$this->assertSame( '@media (400px < width <= 700px)', Viewport::get_media_query( '(400px &lt; width &lt;= 700px)' ) );
+		$this->assertSame( '@media (width >= 700px)', Viewport::get_media_query( '(width &gt;= 700px)' ) );
+		// decoding must not bypass the validation
+		$this->assertSame( '', Viewport::get_media_query( '(&lt;/style&gt;)' ) );
+	}
+
+	/**
 	 * get_media_query() should return nothing for an invalid entry.
 	 */
 	public function test_get_media_query_of_invalid_entry(): void {

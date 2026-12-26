@@ -93,6 +93,7 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 * Security: Fixed a stored cross-site scripting (XSS) vulnerability while adding the screen reader text class
 * Security: Fixed a potential stored cross-site scripting (XSS) vulnerability in custom media queries
 * Fixed: Hiding blocks at certain viewports now works in WordPress 6.8 and 6.9
+* Fixed: Custom media queries with `<` or `>` now work for users who are not allowed to use unfiltered HTML
 * Fixed: Hiding a block for screen readers now works reliably regardless of its markup
 
 = 2.0.1 =
