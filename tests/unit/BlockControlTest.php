@@ -686,6 +686,62 @@ final class BlockControlTest extends Test_Case {
 	}
 
 	/**
+	 * Get excerpts of posts with hidden wrapper blocks.
+	 *
+	 * @return array<string, array{mixed[][], string, string, string}>
+	 */
+	public static function get_excerpts(): array {
+		$block = static fn( array $attributes, string $html, array $inner_blocks = [] ): array => [
+			'attrs' => $attributes,
+			'blockName' => 'core/group',
+			'innerBlocks' => $inner_blocks,
+			'innerContent' => [ $html ],
+			'innerHTML' => $html,
+		];
+		$hidden = $block( [ 'loginStatus' => 'logged-in' ], 'secret' );
+		$public = $block( [], 'public' );
+
+		return [
+			'hidden block' => [ [ $hidden, $public ], '', 'public', '"loginStatus":' ],
+			'manual excerpt' => [ [ $hidden, $public ], 'manual', 'manual', '"loginStatus":' ],
+			'nested hidden block' => [ [ $block( [], '', [ $hidden, $public ] ) ], '', 'public', '"loginStatus":' ],
+			'no block control attributes' => [ [ $public ], '', '', '"align":' ],
+			'only hidden blocks' => [ [ $hidden ], '', '', '"loginStatus":' ],
+			'only visible blocks' => [ [ $block( [ 'loginStatus' => 'logged-out' ], 'public' ) ], '', '', '"loginStatus":' ],
+		];
+	}
+
+	/**
+	 * set_excerpt() should ignore hidden blocks, but only if there are any.
+	 *
+	 * @dataProvider get_excerpts
+	 *
+	 * @param mixed[][] $blocks   Parsed blocks.
+	 * @param string    $excerpt  Current excerpt.
+	 * @param string    $expected Expected excerpt without placeholder.
+	 * @param string    $content  Post content.
+	 */
+	public function test_set_excerpt_ignores_hidden_blocks( array $blocks, string $excerpt, string $expected, string $content ): void {
+		$get_text = static function( array $blocks ) use ( &$get_text ): string {
+			return \implode( '', \array_map( static fn( array $block ): string => $block['innerHTML'] . $get_text( $block['innerBlocks'] ), $blocks ) );
+		};
+		Functions\when( 'has_filter' )->justReturn( 10 );
+		Functions\when( 'is_user_logged_in' )->justReturn( false );
+		Functions\when( 'parse_blocks' )->justReturn( $blocks );
+		Functions\when( 'serialize_blocks' )->alias( $get_text );
+		Functions\when( 'wp_trim_excerpt' )->alias( static fn( string $text, WP_Post $post ): string => $post->post_content );
+		$post = Mockery::mock( WP_Post::class );
+		$post->post_content = $content;
+
+		$result = $this->block_control->set_excerpt( $excerpt, $post );
+
+		$this->assertSame( $expected, Block_Control::remove_excerpt_placeholder( $result ) );
+		// WordPress must not generate an empty excerpt again
+		$this->assertSame( $blocks === [ self::get_excerpts()['only hidden blocks'][0][0] ], $result !== $expected );
+		$this->assertSame( $content, $post->post_content );
+	}
+
+	/**
 	 * editor_assets() should localize the posts, roles and viewports for the editor script.
 	 */
 	public function test_editor_assets_localizes_store(): void {

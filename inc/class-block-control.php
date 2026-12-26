@@ -14,6 +14,11 @@ use epiphyt\Block_Control\REST_API\Viewports;
  */
 final class Block_Control {
 	/**
+	 * A placeholder for an empty excerpt, which WordPress would generate again.
+	 */
+	private const EMPTY_EXCERPT = '<!-- block-control-empty-excerpt -->';
+	
+	/**
 	 * @since	1.1.0
 	 * @var		string[] List of ignored custom post types
 	 */
@@ -59,6 +64,8 @@ final class Block_Control {
 		\add_action( 'enqueue_block_editor_assets', [ $this, 'editor_assets' ], 100 );
 		\add_action( 'init', [ self::class, 'register_blocks' ] );
 		\add_action( 'rest_api_init', [ self::class, 'register_rest_routes' ] );
+		\add_filter( 'get_the_excerpt', [ $this, 'set_excerpt' ], 9, 2 );
+		\add_filter( 'get_the_excerpt', [ self::class, 'remove_excerpt_placeholder' ], 11 );
 		\add_filter( 'register_block_type_args', [ $this, 'register_attributes' ] );
 		\add_filter( 'render_block', [ $this, 'toggle_blocks' ], 10, 2 );
 		
@@ -496,6 +503,106 @@ final class Block_Control {
 	}
 	
 	/**
+	 * Check whether a block should be hidden by its attributes.
+	 * 
+	 * @since	2.0.2
+	 * 
+	 * @param	array<string, mixed>	$attributes Block attributes
+	 * @return	bool Whether the block should be hidden
+	 */
+	private function is_hidden( array $attributes ): bool {
+		$is_hidden = false;
+		$hide_by_date = false;
+		
+		// an invalid date must not break the page, so handle it like a missing one
+		foreach ( [ 'hideByDateEnd', 'hideByDateStart' ] as $date_attribute ) {
+			if (
+				isset( $attributes[ $date_attribute ] )
+				&& \is_string( $attributes[ $date_attribute ] )
+				&& ! $this->is_valid_date( $attributes[ $date_attribute ] )
+			) {
+				unset( $attributes[ $date_attribute ] );
+			}
+		}
+		
+		// iterate through all block attributes
+		foreach ( $attributes as $attr => $value ) {
+			if (
+				$this->hide_desktop( $attr, $value )
+				|| $this->hide_mobile( $attr, $value )
+				|| $this->hide_logged_in( $attr, $value )
+				|| $this->hide_logged_out( $attr, $value )
+				|| $attr === 'hideFeed' && self::hide_feed( $value )
+				|| $attr === 'hideRoles' && $this->hide_roles( $value )
+				|| $attr === 'hideConditionalTags' && $this->hide_conditional_tags( $value )
+				|| $attr === 'hideNumberedPages' && self::hide_numbered_pages( $value )
+				|| $attr === 'hidePosts' && $this->hide_post( $value )
+			) {
+				$is_hidden = true;
+				break;
+			}
+			
+			if ( $attr === 'hideByDate' && $value === true ) {
+				$hide_by_date = true;
+			}
+			
+			if ( $hide_by_date && $attr === 'hideByDateStart' && \is_string( $value ) ) {
+				$end_date = $attributes['hideByDateEnd'] ?? null;
+				
+				if ( \time() > $this->strtotime( $value ) ) {
+					$is_hidden = true;
+					
+					// check end date, too
+					if (
+						! \is_string( $end_date )
+						|| (
+							$this->strtotime( $value ) > $this->strtotime( $end_date )
+							&& \time() > $this->strtotime( $end_date )
+						)
+						|| (
+							$this->strtotime( $value ) <= $this->strtotime( $end_date )
+							&& \time() < $this->strtotime( $end_date )
+						)
+					) {
+						break;
+					}
+					else {
+						$is_hidden = false;
+					}
+				}
+			}
+			
+			if ( $hide_by_date && $attr === 'hideByDateEnd' && \is_string( $value ) ) {
+				$start_date = $attributes['hideByDateStart'] ?? null;
+				
+				if ( \time() <= $this->strtotime( $value ) ) {
+					$is_hidden = true;
+					
+					// check start date, too
+					if (
+						! \is_string( $start_date )
+						|| (
+							$this->strtotime( $value ) > $this->strtotime( $start_date )
+							&& \time() > $this->strtotime( $start_date )
+						)
+						|| (
+							$this->strtotime( $value ) <= $this->strtotime( $start_date )
+							&& \time() < $this->strtotime( $start_date )
+						)
+					) {
+						break;
+					}
+					else {
+						$is_hidden = false;
+					}
+				}
+			}
+		}
+		
+		return $is_hidden;
+	}
+	
+	/**
 	 * Check whether a string can be parsed as a date.
 	 * 
 	 * @param	string	$date The string to check
@@ -602,6 +709,92 @@ final class Block_Control {
 	}
 	
 	/**
+	 * Remove the placeholder for an empty excerpt.
+	 * 
+	 * @since	2.0.2
+	 * 
+	 * @param	mixed	$excerpt The current excerpt
+	 * @return	mixed The updated excerpt
+	 */
+	public static function remove_excerpt_placeholder( mixed $excerpt ): mixed {
+		return \is_string( $excerpt ) ? \str_replace( self::EMPTY_EXCERPT, '', $excerpt ) : $excerpt;
+	}
+	
+	/**
+	 * Remove all blocks that should be hidden from a list of parsed blocks.
+	 * 
+	 * @since	2.0.2
+	 * 
+	 * @param	array<int|string, array{attrs: array<string, mixed>, blockName: string|null, innerBlocks: mixed[][], innerContent: mixed[], innerHTML: string}>	$blocks List of parsed blocks
+	 * @return	array<int|string, array{attrs: array<string, mixed>, blockName: string|null, innerBlocks: mixed[][], innerContent: mixed[], innerHTML: string}> List of parsed blocks without hidden ones
+	 */
+	private function remove_hidden_blocks( array $blocks ): array {
+		$visible_blocks = [];
+		
+		foreach ( $blocks as $block ) {
+			if ( $this->is_hidden( $block['attrs'] ) ) {
+				continue;
+			}
+			
+			if ( ! empty( $block['innerBlocks'] ) ) {
+				$inner_blocks = $this->remove_hidden_blocks( $block['innerBlocks'] ); // @phpstan-ignore argument.type
+				
+				if ( $inner_blocks !== $block['innerBlocks'] ) {
+					$block['innerBlocks'] = $inner_blocks;
+					// the excerpt has no markup, so the wrapper itself is irrelevant
+					$block['innerContent'] = \array_fill( 0, \count( $inner_blocks ), null );
+					$block['innerHTML'] = '';
+				}
+			}
+			
+			$visible_blocks[] = $block;
+		}
+		
+		return $visible_blocks;
+	}
+	
+	/**
+	 * Generate the excerpt without the content of hidden blocks.
+	 * 
+	 * WordPress only renders the inner blocks of wrappers like groups and
+	 * columns for the excerpt, so hiding the wrapper has no effect there.
+	 * 
+	 * @since	2.0.2
+	 * 
+	 * @param	mixed	$excerpt The current excerpt
+	 * @param	mixed	$post The post object
+	 * @return	mixed The updated excerpt
+	 */
+	public function set_excerpt( mixed $excerpt, mixed $post = null ): mixed {
+		$post = $post instanceof \WP_Post ? $post : \get_post();
+		
+		if (
+			! \is_string( $excerpt )
+			|| \trim( $excerpt ) !== ''
+			|| ! $post instanceof \WP_Post
+			|| \preg_match( '/"(?:hide[A-Z]\w*|loginStatus)":/', $post->post_content ) !== 1
+			|| \has_filter( 'get_the_excerpt', 'wp_trim_excerpt' ) === false
+		) {
+			return $excerpt;
+		}
+		
+		/** @var array<int|string, array{attrs: array<string, mixed>, blockName: string|null, innerBlocks: mixed[][], innerContent: mixed[], innerHTML: string}> $blocks */
+		$blocks = \parse_blocks( $post->post_content );
+		$visible_blocks = $this->remove_hidden_blocks( $blocks );
+		
+		if ( $visible_blocks === $blocks ) {
+			return $excerpt;
+		}
+		
+		$visible_post = clone $post;
+		$visible_post->post_content = \serialize_blocks( $visible_blocks );
+		// otherwise, WordPress gets the original post from the database
+		$visible_post->filter = 'raw';
+		
+		return \wp_trim_excerpt( '', $visible_post ) ?: self::EMPTY_EXCERPT;
+	}
+	
+	/**
 	 * A custom strtotime() function that takes the WordPress timezone settings
 	 * into account.
 	 * 
@@ -650,11 +843,6 @@ final class Block_Control {
 	public function toggle_blocks( string $block_content, array $block ): string {
 		/** @var array<string, mixed> $attributes */
 		$attributes = (array) ( $block['attrs'] ?? [] );
-		// set default content
-		$content = '';
-		// set default visibility
-		$is_hidden = false;
-		$hide_by_date = false;
 		$block_content = self::add_screen_reader_class( $block_content );
 		
 		// if there are no attributes, the block should be displayed
@@ -662,95 +850,7 @@ final class Block_Control {
 			return $block_content;
 		}
 		
-		// an invalid date must not break the page, so handle it like a missing one
-		foreach ( [ 'hideByDateEnd', 'hideByDateStart' ] as $date_attribute ) {
-			if (
-				isset( $attributes[ $date_attribute ] )
-				&& \is_string( $attributes[ $date_attribute ] )
-				&& ! $this->is_valid_date( $attributes[ $date_attribute ] )
-			) {
-				unset( $attributes[ $date_attribute ] );
-			}
-		}
-		
-		// iterate through all block attributes
-		foreach ( $attributes as $attr => $value ) {
-			if (
-				$this->hide_desktop( $attr, $value )
-				|| $this->hide_mobile( $attr, $value )
-				|| $this->hide_logged_in( $attr, $value )
-				|| $this->hide_logged_out( $attr, $value )
-				|| $attr === 'hideFeed' && self::hide_feed( $value )
-				|| $attr === 'hideRoles' && $this->hide_roles( $value )
-				|| $attr === 'hideConditionalTags' && $this->hide_conditional_tags( $value )
-				|| $attr === 'hideNumberedPages' && self::hide_numbered_pages( $value )
-				|| $attr === 'hidePosts' && $this->hide_post( $value )
-			) {
-				$is_hidden = true;
-				break;
-			}
-			
-			if ( $attr === 'hideByDate' && $value === true ) {
-				$hide_by_date = true;
-			}
-			
-			if ( $hide_by_date && $attr === 'hideByDateStart' && \is_string( $value ) ) {
-				$end_date = $attributes['hideByDateEnd'] ?? null;
-				
-				if ( \time() > $this->strtotime( $value ) ) {
-					$is_hidden = true;
-					
-					// check end date, too
-					if (
-						! \is_string( $end_date )
-						|| (
-							$this->strtotime( $value ) > $this->strtotime( $end_date )
-							&& \time() > $this->strtotime( $end_date )
-						)
-						|| (
-							$this->strtotime( $value ) <= $this->strtotime( $end_date )
-							&& \time() < $this->strtotime( $end_date )
-						)
-					) {
-						break;
-					}
-					else {
-						$is_hidden = false;
-					}
-				}
-			}
-			
-			if ( $hide_by_date && $attr === 'hideByDateEnd' && \is_string( $value ) ) {
-				$start_date = $attributes['hideByDateStart'] ?? null;
-				
-				if ( \time() <= $this->strtotime( $value ) ) {
-					$is_hidden = true;
-					
-					// check start date, too
-					if (
-						! \is_string( $start_date )
-						|| (
-							$this->strtotime( $value ) > $this->strtotime( $start_date )
-							&& \time() > $this->strtotime( $start_date )
-						)
-						|| (
-							$this->strtotime( $value ) <= $this->strtotime( $start_date )
-							&& \time() < $this->strtotime( $start_date )
-						)
-					) {
-						break;
-					}
-					else {
-						$is_hidden = false;
-					}
-				}
-			}
-		}
-		
-		if ( ! $is_hidden ) {
-			// get the block content to output it
-			$content = $block_content;
-		}
+		$content = $this->is_hidden( $attributes ) ? '' : $block_content;
 		
 		// viewports are hidden via CSS and thus only relevant if the block is
 		// not already hidden server-side
