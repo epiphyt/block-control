@@ -133,6 +133,7 @@ jobs:
       # Create artifacts
       - uses: actions/upload-artifact@v7
         with:
+          # The file is already a ZIP, so upload it as is (the file name is used as artifact name)
           archive: false
           path: ${{ github.event.repository.name }}.zip
   deploy-production:
@@ -164,12 +165,6 @@ jobs:
         env:
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
-      # Create artifacts
-      - uses: actions/upload-artifact@v7
-        with:
-          # The file is already a ZIP, so upload it as is (the file name is used as artifact name)
-          archive: false
-          path: ${{ github.event.repository.name }}.zip
       # Create release
       - name: Create Release
         id: create_release
