@@ -54,6 +54,12 @@ export const isValidCondition = ( condition ) => {
 		return false;
 	}
 
+	// the condition is printed within a style element, which a closing tag
+	// would end
+	if ( condition.includes( '</' ) ) {
+		return false;
+	}
+
 	if ( ! /^[a-zA-Z0-9\s():,./<>=-]+$/.test( condition ) ) {
 		return false;
 	}

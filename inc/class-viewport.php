@@ -189,6 +189,12 @@ final class Viewport {
 			return false;
 		}
 		
+		// the condition is printed within a style element, which a closing tag
+		// would end
+		if ( \str_contains( $condition, '</' ) ) {
+			return false;
+		}
+		
 		return \preg_match( '/^[a-zA-Z0-9\s():,.\/<>=-]+$/', $condition ) === 1;
 	}
 	
