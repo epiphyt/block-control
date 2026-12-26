@@ -168,4 +168,50 @@ test.describe( 'Frontend visibility', () => {
 
 		expect( markup.match( /aria-hidden="true"/g ) ).toHaveLength( 1 );
 	} );
+
+	test( 'hideScreenReader marks only the outer element of nested blocks', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		const post = await requestUtils.createPost( {
+			content:
+				'<!-- wp:group {"hideScreenReader":true} -->\n' +
+				'<div class="wp-block-group">' +
+				paragraphMarkup( {}, SECRET ) +
+				'</div>\n<!-- /wp:group -->',
+			status: 'publish',
+			title: 'Nested screen reader',
+		} );
+
+		await page.goto( post.link );
+
+		const group = page.locator(
+			'.wp-block-post-content > .wp-block-group'
+		);
+
+		await expect( group ).toHaveAttribute( 'aria-hidden', 'true' );
+		await expect( group.getByText( SECRET ) ).toBeVisible();
+		await expect( group.locator( '[aria-hidden]' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'hideScreenReader ignores elements within a comment', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		const post = await requestUtils.createPost( {
+			content:
+				'<!-- wp:html {"hideScreenReader":true} -->\n' +
+				`<!-- <b>Old</b> --><p class="probe">${ SECRET }</p>\n` +
+				'<!-- /wp:html -->',
+			status: 'publish',
+			title: 'Screen reader with a comment',
+		} );
+
+		await page.goto( post.link );
+
+		await expect( page.locator( 'p.probe' ) ).toHaveAttribute(
+			'aria-hidden',
+			'true'
+		);
+	} );
 } );

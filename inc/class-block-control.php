@@ -732,9 +732,14 @@ final class Block_Control {
 		}
 		
 		if ( self::hide_screen_reader( $attributes ) ) {
-			// hiding the outer element hides its content as well, while matching
-			// every element would also match closing tags and break the markup
-			$content = (string) \preg_replace( '/<([a-zA-Z][^\s\/>]*)/', '<$1 aria-hidden="true"', $content, 1 );
+			$processor = new \WP_HTML_Tag_Processor( $content );
+			
+			// hiding the outer element hides its content as well
+			if ( $processor->next_tag() ) {
+				$processor->set_attribute( 'aria-hidden', 'true' );
+				
+				$content = $processor->get_updated_html();
+			}
 		}
 		
 		return $content;
