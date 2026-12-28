@@ -2,8 +2,8 @@
 Contributors: epiphyt, kittmedia, krafit
 Tags: gutenberg, block, conditional, visibility, block editor
 Requires at least: 6.8
-Stable tag: 2.0.1
-Tested up to: 7.1
+Stable tag: 2.0.2
+Tested up to: 7.2
 Requires PHP: 8.0
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -90,7 +90,7 @@ You can report security bugs through the Patchstack Vulnerability Disclosure Pro
 == Changelog ==
 
 = 2.0.2 =
-* Security: Fixed a stored cross-site scripting (XSS) vulnerability while adding the screen reader text class
+* Security: Fixed a stored cross-site scripting (XSS) vulnerability while adding the screen reader text class ([CVE-2026-159745](https://www.cve.org/CVERecord?id=CVE-2026-159745))
 * Security: Fixed a potential stored cross-site scripting (XSS) vulnerability in custom media queries
 * Security: The content of hidden wrapper blocks like groups and columns is no longer part of automatically generated excerpts
 * Fixed: Hiding blocks at certain viewports now works in WordPress 6.8 and 6.9
